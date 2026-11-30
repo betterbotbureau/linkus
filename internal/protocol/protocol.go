@@ -19,6 +19,7 @@ const (
 	presenceContext = "linkus-presence-v1:"
 	// offlineContext prefixes the bytes signed on offline-homepage uploads.
 	offlineContext = "linkus-offline-v1:"
+	reviewContext  = "linkus-review-v1:"
 
 	// MaxBodyBytes caps HTTP request bodies accepted by the service.
 	MaxBodyBytes = 4096
@@ -171,3 +172,25 @@ var ErrMessageTooLarge = jsonError("message too large")
 type jsonError string
 
 func (e jsonError) Error() string { return string(e) }
+
+// ReviewRequest is the body of POST /v1/nodes/{id}/review: a suspended
+// node's owner asks for its suspension to be looked at again, in their
+// own words.
+type ReviewRequest struct {
+	Message   string `json:"message"`   // MinReviewMessage..MaxReviewMessage bytes
+	Timestamp string `json:"ts"`        // RFC 3339, within OfflineTimestampSkew
+	Signature string `json:"signature"` // base64 over ReviewSigningBytes
+}
+
+// Bounds of a review request's message.
+const (
+	MinReviewMessage = 10
+	MaxReviewMessage = 2000
+)
+
+// ReviewSigningBytes returns the exact bytes signed for a review request:
+// context, node ID, timestamp and the hex SHA-256 of the message.
+func ReviewSigningBytes(id, ts, message string) []byte {
+	sum := sha256.Sum256([]byte(message))
+	return []byte(reviewContext + id + ":" + ts + ":" + hex.EncodeToString(sum[:]))
+}
