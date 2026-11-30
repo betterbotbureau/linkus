@@ -533,6 +533,10 @@ func cmdStatus(args []string) error {
 	switch {
 	case err != nil:
 		fmt.Printf("Server:         %s — unreachable (%v)\n", cfg.Server, err)
+	case st.Suspended:
+		fmt.Printf("Server:         %s — node suspended by Link.us\n", cfg.Server)
+		fmt.Println("                If you think this is a mistake, ask for a review:")
+		fmt.Println("                linknode review \"why your site should be online\"")
 	case st.Online:
 		fmt.Printf("Server:         %s — node online\n", cfg.Server)
 	default:

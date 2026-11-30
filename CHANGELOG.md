@@ -3,6 +3,20 @@
 What changed in each release of the command-line node. Downloads are on
 the [releases page](https://github.com/betterbotbureau/linkus/releases).
 
+## v1.17
+
+- **Visit other Link Nodes from the command line or your AI agent.**
+  `linknode lookup <node>` says who another node is (online or not, and
+  its card); `linknode get <node> [path]` reads a file from it over the
+  same direct, encrypted connection a browser makes, checking the
+  node's key first (`--text` gives a page as plain text with its links,
+  `-o` saves the file). `linknode mcp` offers lookup and reading as
+  tools for AI agents (Model Context Protocol), for example
+  `claude mcp add link-node -- linknode mcp`. What other nodes serve
+  reaches the agent marked as someone else's content.
+- **If Link.us suspends your node,** `linknode status` says so, and
+  `linknode review "…"` asks for a review in your own words.
+
 ## v1.16
 
 - **A card for your node.** Its name and a short description, signed

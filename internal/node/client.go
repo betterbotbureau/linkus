@@ -116,6 +116,16 @@ func postRegister(ctx context.Context, server string, r protocol.RegisterRequest
 	if err != nil {
 		return "", nil, err
 	}
+	if resp.StatusCode == http.StatusForbidden {
+		var why struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(data, &why) == nil && why.Error != "" {
+			msg := clipRunes(strings.TrimSpace(why.Error), 200)
+			registerRefusal.Store(&msg)
+			return "", nil, fmt.Errorf("registration refused: %s", msg)
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
 		err := fmt.Errorf("registration rejected: %s: %s", resp.Status, strings.TrimSpace(string(data)))
 		var ch protocol.RegisterChallengeReply
@@ -126,6 +136,7 @@ func postRegister(ctx context.Context, server string, r protocol.RegisterRequest
 		}
 		return "", nil, err
 	}
+	registerRefusal.Store(nil)
 	var reply protocol.RegisterResponse
 	if err := json.Unmarshal(data, &reply); err != nil {
 		return "", nil, fmt.Errorf("parse registration reply: %w", err)
@@ -136,6 +147,22 @@ func postRegister(ctx context.Context, server string, r protocol.RegisterRequest
 	return reply.ID, nil, nil
 }
 
+// registerRefusal holds the service's own words when it declines to give
+// this node an ID (a 403), until a registration goes through.
+var registerRefusal atomic.Pointer[string]
+
+// RegisterRefusal is why the service declines to register this node, in
+// its words ("" when it has not declined).
+func RegisterRefusal() string {
+	if p := registerRefusal.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+// refusedRetry is how often a node the service declined asks again.
+const refusedRetry = 30 * time.Minute
+
 // RegisterLoop retries registration with backoff until it succeeds or ctx
 // ends. The node keeps running locally in the meantime.
 func RegisterLoop(ctx context.Context, server string, id *identity.Identity, log *slog.Logger) (string, error) {
@@ -144,6 +171,9 @@ func RegisterLoop(ctx context.Context, server string, id *identity.Identity, log
 		nodeID, err := Register(ctx, server, id)
 		if err == nil {
 			return nodeID, nil
+		}
+		if RegisterRefusal() != "" {
+			delay = refusedRetry
 		}
 		log.Warn("registration failed, will retry", "error", err, "retry_in", delay)
 		select {
@@ -190,7 +220,12 @@ func PresenceLoop(ctx context.Context, server string, id *identity.Identity, vis
 			log.Warn("another copy of this node is already running on another computer; this one stays offline")
 			return ErrInUse
 		}
-		log.Warn("presence connection lost, will reconnect", "error", err, "retry_in", delay)
+		if Suspended() {
+			delay = suspendedRetry
+			log.Warn("Link.us has suspended this node; if you think it is a mistake, ask for a review (linknode review)", "retry_in", delay)
+		} else {
+			log.Warn("presence connection lost, will reconnect", "error", err, "retry_in", delay)
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -218,11 +253,16 @@ func runPresence(ctx context.Context, server string, id *identity.Identity, visi
 		return err
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	c, _, err := websocket.Dial(dialCtx, wsURL, nil)
+	c, resp, err := websocket.Dial(dialCtx, wsURL, nil)
 	cancel()
 	if err != nil {
+		// Link.us refuses a suspended node's presence with a 403.
+		if resp != nil && resp.StatusCode == http.StatusForbidden {
+			presenceSuspended.Store(true)
+		}
 		return err
 	}
+	presenceSuspended.Store(false)
 	defer c.CloseNow()
 	// The presence socket also carries signaling (relayed SDP).
 	c.SetReadLimit(protocol.MaxSignalMessageBytes)
