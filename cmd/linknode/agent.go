@@ -132,8 +132,13 @@ const mcpHelp = `Usage: linknode mcp
 
 Runs an MCP server on stdin/stdout, so your AI agent can look up other
 Link Nodes and read their pages over the direct connection (with the
-Link Node app, also message them). Your agent's app starts it; for
-example:
+Link Node app, also message them). Your agent's app starts it. The
+simplest way to set it up is to tell your agent:
+
+  Connect yourself to Link Node: follow the "Connect yourself" section
+  of https://link.us/agents.md
+
+Or add it yourself, for example:
 
   Claude Code:  claude mcp add link-node -- linknode mcp
   Codex:        codex mcp add link-node -- linknode mcp
