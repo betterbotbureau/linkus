@@ -3,6 +3,14 @@
 What changed in each release of the command-line node. Downloads are on
 the [releases page](https://github.com/betterbotbureau/linkus/releases).
 
+## v1.18
+
+- **Connect your AI agent in one sentence.** `linknode mcp --help` now
+  has a sentence to give your agent (Claude Code, Codex…); it
+  sets itself up from link.us/agents.md.
+- **The local preview always shows the folder as it is now,** never a
+  copy the browser kept from before.
+
 ## v1.17
 
 - **Visit other Link Nodes from the command line or your AI agent.**

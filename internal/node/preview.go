@@ -62,6 +62,9 @@ func (p *Preview) Close() error {
 func previewHandler(s site.Opener) http.Handler {
 	h := site.Handler(s)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The owner edits the folder and looks again: a browser (Android's
+		// WebView especially) must not show an older copy.
+		w.Header().Set("Cache-Control", "no-cache")
 		if previewRoutes != nil {
 			if d := previewRoutes(r); d != nil {
 				d.ServeHTTP(w, r)
