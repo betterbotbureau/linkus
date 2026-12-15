@@ -51,20 +51,11 @@ jobs:
         with:
           subject-path: out/*
       - name: release notes
-        # The notes are the tag's CHANGELOG.md section. A tag without one
-        # stops here, so no release ships without saying what changed.
+        # The release says only which file to take and how to check it;
+        # what changed is not published.
         run: |
           set -eu
-          awk -v tag="${GITHUB_REF_NAME}" '
-            /^## / { if (found) exit; found = ($2 == tag); next }
-            found { print }
-          ' CHANGELOG.md > notes.md
-          if ! grep -q '[^[:space:]]' notes.md; then
-            echo "CHANGELOG.md has no section for ${GITHUB_REF_NAME}"; exit 1
-          fi
-          cat >> notes.md <<NOTES
-
-          ---
+          cat > notes.md <<NOTES
           **Downloads:** pick the \`linknode-<os>-<arch>\` file for your device; [docs/INSTALL.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/INSTALL.md) has the table.
 
           **Verify** a download against \`sha256sums.txt\`, or check its build attestation: \`gh attestation verify <file> --repo ${GITHUB_REPOSITORY}\`.
