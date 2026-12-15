@@ -77,7 +77,7 @@ func ParseNodeRef(ref string) (id, path string, err error) {
 
 // LookupNode asks Link.us about a node: its status and its card.
 func LookupNode(ctx context.Context, server, nodeID string) (NodeLookup, error) {
-	st, err := Status(ctx, server, nodeID)
+	st, err := peerStatus(ctx, server, nodeID)
 	if err != nil {
 		return NodeLookup{}, err
 	}
@@ -106,7 +106,7 @@ func FetchFromNode(ctx context.Context, server string, stunServers []string, nod
 	}
 	ctx, cancel := context.WithTimeout(ctx, peerFetchTimeout)
 	defer cancel()
-	st, err := Status(ctx, server, nodeID)
+	st, err := peerStatus(ctx, server, nodeID)
 	if err != nil {
 		return nil, fmt.Errorf("Link.us could not be reached: %w", err)
 	}
@@ -205,7 +205,7 @@ func FetchFromNode(ctx context.Context, server string, stunServers []string, nod
 // the node is offline too) and checks its signature against the node's
 // listed key.
 func fetchCard(ctx context.Context, server, nodeID string) (*protocol.NodeCard, error) {
-	st, err := Status(ctx, server, nodeID)
+	st, err := peerStatus(ctx, server, nodeID)
 	if err != nil {
 		return nil, err
 	}

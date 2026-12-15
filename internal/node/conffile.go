@@ -3,16 +3,12 @@ package node
 import (
 	"bufio"
 	"bytes"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // ConfigFileName is the config file a node reads from its data directory
@@ -156,151 +152,7 @@ func DefaultDataDir() (string, error) {
 	return LinkFolder(home, "Settings"), nil
 }
 
-// LinkFolder is ~/Link/<name>. Releases up to v2.05 used lowercase names
-// (~/Link/settings, ~/Link/public); where case matters (Linux), those
-// are other folders, so while only the old one exists it is the one in
-// use. AdoptLinkFolders renames it when the node starts.
+// LinkFolder is ~/Link/<name>.
 func LinkFolder(home, name string) string {
-	dir := filepath.Join(home, "Link", name)
-	if old, ok := oldLinkFolder(home, name); ok {
-		return old
-	}
-	return dir
-}
-
-// oldLinkFolder reports the lowercase folder when it exists and the
-// capitalised one does not (a system that ignores case finds both).
-func oldLinkFolder(home, name string) (string, bool) {
-	dir := filepath.Join(home, "Link", name)
-	old := filepath.Join(home, "Link", strings.ToLower(name))
-	if old == dir {
-		return "", false
-	}
-	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
-		return "", false
-	}
-	if fi, err := os.Stat(old); err != nil || !fi.IsDir() {
-		return "", false // not a folder (a link to one counts as one)
-	}
-	return old, true
-}
-
-// AdoptLinkFolders renames an old lowercase default folder to its
-// capitalised name. Only a starting node calls it, and it does nothing
-// while another node answers on the preview address, so no running node
-// has its folder moved away; a folder chosen by flag, environment,
-// config file or the settings page is never moved. If a rename fails,
-// the old folder stays in use.
-func AdoptLinkFolders(c *Config) {
-	if !c.dataDirDefault && !c.publicDirDefault {
-		return
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return
-	}
-	if c.PreviewAddr != "" && c.PreviewAddr != "off" {
-		if conn, err := net.DialTimeout("tcp", c.PreviewAddr, 500*time.Millisecond); err == nil {
-			conn.Close()
-			return // another node runs
-		}
-	}
-	adopt := func(dir *string, name string) {
-		old, ok := oldLinkFolder(home, name)
-		if !ok || *dir != old {
-			return
-		}
-		dst := filepath.Join(home, "Link", name)
-		if os.Rename(old, dst) == nil {
-			*dir = dst
-		}
-	}
-	if c.dataDirDefault {
-		adopt(&c.DataDir, "Settings")
-	}
-	if c.publicDirDefault {
-		adopt(&c.PublicDir, "Public")
-	}
-}
-
-// legacyDataDir is where releases up to v1.3 kept the settings folder:
-// the system's per-user application folder.
-func legacyDataDir() (string, error) {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "LinkNode"), nil
-}
-
-// MigrateDataDir moves a node's settings from the pre-v1.4 location to the
-// default ~/Link/Settings, once: only when the old folder holds an
-// identity and the new one does not. It returns the old folder when it
-// moved something. The old folder is renamed rather than deleted, so
-// nothing is lost if anything goes wrong.
-func MigrateDataDir() (string, error) {
-	legacy, err := legacyDataDir()
-	if err != nil {
-		return "", nil
-	}
-	target, err := DefaultDataDir()
-	if err != nil {
-		return "", nil
-	}
-	return migrateDataDir(legacy, target)
-}
-
-func migrateDataDir(legacy, target string) (string, error) {
-	if _, err := os.Stat(filepath.Join(legacy, "identity.json")); err != nil {
-		return "", nil // nothing to move
-	}
-	if _, err := os.Stat(filepath.Join(target, "identity.json")); err == nil {
-		return "", nil // already there
-	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return "", err
-	}
-	// A plain rename when the new folder does not exist yet (the usual
-	// case, same disk); otherwise copy the files across.
-	if _, err := os.Stat(target); errors.Is(err, fs.ErrNotExist) {
-		if os.Rename(legacy, target) == nil {
-			return legacy, nil
-		}
-	}
-	if err := copyFiles(legacy, target); err != nil {
-		return "", fmt.Errorf("move settings from %s to %s: %w", legacy, target, err)
-	}
-	if err := os.Rename(legacy, legacy+"-moved-to-Link-settings"); err != nil {
-		return "", fmt.Errorf("settings copied to %s, but the old folder %s could not be renamed: %w", target, legacy, err)
-	}
-	return legacy, nil
-}
-
-// copyFiles copies the regular files of src (not subfolders) into dst,
-// keeping any file dst already has.
-func copyFiles(src, dst string) error {
-	if err := os.MkdirAll(dst, 0o700); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(src)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if !e.Type().IsRegular() {
-			continue
-		}
-		to := filepath.Join(dst, e.Name())
-		if _, err := os.Stat(to); err == nil {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(src, e.Name()))
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(to, data, 0o600); err != nil {
-			return err
-		}
-	}
-	return nil
+	return filepath.Join(home, "Link", name)
 }

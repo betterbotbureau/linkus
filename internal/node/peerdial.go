@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -36,7 +37,19 @@ type deliveryError struct {
 	retry     time.Duration // 0: back off by attempts
 	permanent bool          // the message is refused for good
 	msgID     string        // the message it concerns, for a permanent refusal
+	// noHub: Link.us could not be asked, or lists the node offline;
+	// signalHook may still reach it.
+	noHub bool
 }
+
+// Hooks other editions may set. signalHook carries an offer to a node
+// when Link.us can't (noHub), returning the node's answer and signature;
+// peerHook hears of every connection made to a verified node, with the
+// address it was reached at ("" when unknown).
+var (
+	signalHook func(ctx context.Context, to string, pub ed25519.PublicKey, offerSDP string) (answerSDP, sig string, err error)
+	peerHook   func(to string, pub ed25519.PublicKey, addr string)
+)
 
 func (e *deliveryError) Error() string { return e.reason }
 
@@ -113,6 +126,15 @@ func dialNode(ctx context.Context, cfg webrtc.Configuration, server, to string, 
 	}
 	offerSDP := pc.LocalDescription().SDP
 	answerSDP, err := signalNode(ctx, server, to, offerSDP, pub)
+	var de *deliveryError
+	if err != nil && signalHook != nil && errors.As(err, &de) && de.noHub {
+		if a, sig, herr := signalHook(ctx, to, pub, offerSDP); herr == nil {
+			if verr := verifyAnswer(pub, offerSDP, a, sig); verr != nil {
+				return nil, "", "", verr
+			}
+			answerSDP, err = a, nil
+		}
+	}
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -128,6 +150,9 @@ func dialNode(ctx context.Context, cfg webrtc.Configuration, server, to string, 
 	}
 
 	ok = true
+	if h := peerHook; h != nil {
+		h(to, pub, remoteAddr(pc))
+	}
 	return c, offerSDP, answerSDP, nil
 }
 
@@ -151,7 +176,7 @@ func signalNode(ctx context.Context, server, to, offerSDP string, pub ed25519.Pu
 	defer cancel()
 	ws, _, err := websocket.Dial(sctx, u.String(), nil)
 	if err != nil {
-		return "", &deliveryError{reason: "Link.us could not be reached"}
+		return "", &deliveryError{reason: "Link.us could not be reached", noHub: true}
 	}
 	defer ws.CloseNow()
 	ws.SetReadLimit(protocol.MaxSignalMessageBytes)
@@ -160,7 +185,7 @@ func signalNode(ctx context.Context, server, to, offerSDP string, pub ed25519.Pu
 		return "", err
 	}
 	if err := ws.Write(sctx, websocket.MessageText, data); err != nil {
-		return "", &deliveryError{reason: "Link.us could not be reached"}
+		return "", &deliveryError{reason: "Link.us could not be reached", noHub: true}
 	}
 	_, data, err = ws.Read(sctx)
 	if err != nil {
@@ -173,7 +198,7 @@ func signalNode(ctx context.Context, server, to, offerSDP string, pub ed25519.Pu
 	switch ans.Type {
 	case protocol.SignalAnswer:
 	case protocol.SignalOffline:
-		return "", &deliveryError{reason: "the other node is offline", retry: peerOfflineRetry}
+		return "", &deliveryError{reason: "the other node is offline", retry: peerOfflineRetry, noHub: true}
 	case protocol.SignalBusy:
 		return "", &deliveryError{reason: "the other node is busy"}
 	case protocol.SignalSuspended:
@@ -181,10 +206,19 @@ func signalNode(ctx context.Context, server, to, offerSDP string, pub ed25519.Pu
 	default:
 		return "", &deliveryError{reason: "the other node did not answer"}
 	}
-	sig, err := base64.StdEncoding.DecodeString(ans.Sig)
-	if err != nil || !ed25519.Verify(pub, protocol.AnswerSigningBytes(offerSDP, ans.SDP), sig) {
-		// Not the node the hub lists for this ID: never send to it.
-		return "", &deliveryError{reason: "the other node could not prove its identity"}
+	if err := verifyAnswer(pub, offerSDP, ans.SDP, ans.Sig); err != nil {
+		return "", err
 	}
 	return ans.SDP, nil
+}
+
+// verifyAnswer checks that the node holding pub signed answer for offer.
+func verifyAnswer(pub ed25519.PublicKey, offerSDP, answerSDP, sig64 string) error {
+	sig, err := base64.StdEncoding.DecodeString(sig64)
+	if err != nil || answerSDP == "" || len(answerSDP) > protocol.MaxSDPBytes ||
+		!ed25519.Verify(pub, protocol.AnswerSigningBytes(offerSDP, answerSDP), sig) {
+		// Not the node the hub lists for this ID: never send to it.
+		return &deliveryError{reason: "the other node could not prove its identity"}
+	}
+	return nil
 }

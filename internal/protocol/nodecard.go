@@ -2,7 +2,9 @@ package protocol
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -44,6 +46,7 @@ type NodeCard struct {
 	Skills      []CardSkill `json:"skills"`
 	Accepts     CardAccepts `json:"accepts"`
 	Software    string      `json:"software,omitempty"`
+	Icon        *CardIcon   `json:"icon,omitempty"`
 	Updated     time.Time   `json:"updated"`
 	Signature   string      `json:"signature,omitempty"`
 }
@@ -54,6 +57,23 @@ type CardSkill struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
 	InputModes  []string `json:"input_modes,omitempty"`
+}
+
+// CardIcon names the node's picture by its type and SHA-256 (lowercase
+// hex). The picture travels on its own; the card's signature covers it
+// through the hash, so any copy that matches is the node's.
+type CardIcon struct {
+	Type   string `json:"type"` // image/png or image/jpeg
+	SHA256 string `json:"sha256"`
+}
+
+// Matches reports whether img is the picture the card names.
+func (i *CardIcon) Matches(img []byte) bool {
+	if i == nil {
+		return false
+	}
+	sum := sha256.Sum256(img)
+	return hex.EncodeToString(sum[:]) == i.SHA256
 }
 
 // CardAccepts says who may message the node: "anyone", "contacts" or
@@ -87,6 +107,9 @@ func DecodeNodeCard(data []byte, wantID string, pub ed25519.PublicKey) (NodeCard
 		return c, errBadCard
 	}
 	if strings.ContainsFunc(c.Name+c.Description, func(r rune) bool { return r < ' ' && r != '\n' }) {
+		return c, errBadCard
+	}
+	if c.Icon != nil && (c.Icon.Type != "image/png" && c.Icon.Type != "image/jpeg" || !lowerHex(c.Icon.SHA256, sha256.Size*2)) {
 		return c, errBadCard
 	}
 	key, err := base64.StdEncoding.DecodeString(c.PublicKey)

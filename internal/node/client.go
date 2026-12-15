@@ -332,6 +332,9 @@ func runPresence(ctx context.Context, server string, id *identity.Identity, visi
 				// Informational; the probe itself is observed on the UDP
 				// socket. Nothing to do.
 			default:
+				if sh, ok := visits.(SignalHandler); ok && sh.HandleSignal(msg) {
+					continue
+				}
 				log.Warn("dropping unexpected message from server")
 			}
 		}
@@ -417,6 +420,10 @@ func presenceURL(server, nodeID string) (string, error) {
 	return u.String(), nil
 }
 
+// ErrNoNode is in Status's error when the server knows no node with
+// that ID (test with errors.Is).
+var ErrNoNode = errors.New("there is no Link Node with this ID")
+
 // Status fetches the server's view of the node.
 func Status(ctx context.Context, server, nodeID string) (protocol.NodeStatus, error) {
 	var st protocol.NodeStatus
@@ -429,10 +436,27 @@ func Status(ctx context.Context, server, nodeID string) (protocol.NodeStatus, er
 		return st, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return st, fmt.Errorf("server replied %s: %w", resp.Status, ErrNoNode)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return st, fmt.Errorf("server replied %s", resp.Status)
 	}
 	err = json.NewDecoder(io.LimitReader(resp.Body, protocol.MaxBodyBytes)).Decode(&st)
+	return st, err
+}
+
+// peerStatusHook, when set, may stand in for Link.us's answer about
+// another node: st and err are what Link.us said (err: it could not be
+// asked).
+var peerStatusHook func(nodeID string, st protocol.NodeStatus, err error) (protocol.NodeStatus, error)
+
+// peerStatus is Status for a node this node is about to talk to.
+func peerStatus(ctx context.Context, server, nodeID string) (protocol.NodeStatus, error) {
+	st, err := Status(ctx, server, nodeID)
+	if h := peerStatusHook; h != nil {
+		return h(nodeID, st, err)
+	}
 	return st, err
 }
 

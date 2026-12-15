@@ -28,10 +28,6 @@ type Config struct {
 	// environment or the config file, so the saved folder choice is
 	// ignored. Set by Defaults.
 	PublicDirPinned bool
-
-	// The folders that are the defaults under ~/Link (set by Defaults):
-	// only these are renamed by AdoptLinkFolders.
-	dataDirDefault, publicDirDefault bool
 }
 
 // Defaults fills empty fields with the documented defaults.
@@ -49,7 +45,6 @@ func (c *Config) Defaults() error {
 			return err
 		}
 		c.DataDir = dir
-		c.dataDirDefault = true
 	}
 	if c.PublicDir == "" {
 		// The folder picked on the settings page outlives the run; an
@@ -62,7 +57,6 @@ func (c *Config) Defaults() error {
 				return fmt.Errorf("resolve home dir: %w", err)
 			}
 			c.PublicDir = LinkFolder(home, "Public")
-			c.publicDirDefault = true
 		}
 	}
 	if c.PreviewAddr == "" {

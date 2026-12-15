@@ -53,7 +53,11 @@ Every issued ID is in one of two states:
 A small JSON description of the node, signed with its key: `v`, `kind`
 (`linkus-node-card`), `id`, `name` (up to 80 characters), `description`
 (up to 200), `url`, `public_key`, `skills`, `accepts.node_messages`
-(`anyone`, `contacts` or `nobody`), `updated` and `signature`. The
+(`anyone`, `contacts` or `nobody`), an optional `icon` (`type`,
+`image/png` or `image/jpeg`, and `sha256`, the picture's hash in
+lowercase hex; the service serves the picture at
+`/v1/nodes/<id>/icon` only while the card names it), `updated` and
+`signature`. The
 signature covers `linkus node card v1\n` followed by the card's JSON
 without its signature. A reader checks it against the key the service
 lists for the ID. Without a name from its owner, a node's card is named

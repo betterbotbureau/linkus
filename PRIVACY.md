@@ -47,7 +47,7 @@ says nothing about who owns it.
 
 **Offline pages** are checked for common phishing patterns when uploaded.
 On the public service they may also be checked by an AI model at
-Cloudflare Workers AI, which receives the page's text for that check only.
+a cloud provider, which receives the page's text for that check only.
 
 **What stays on your device:** everything else, in your Link folder: your
 private key (never sent anywhere), your settings, and a log of recent

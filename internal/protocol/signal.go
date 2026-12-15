@@ -105,7 +105,7 @@ type SignalMessage struct {
 	Nonce    string `json:"nonce,omitempty"`     // 16 lowercase hex, "probe" only
 	// From is the visitor's IP address as the service saw it, on
 	// "visit_offer" only, so the node can cap visits per address before
-	// answering. Older nodes ignore it; nodes treat it as a hint.
+	// answering. Nodes treat it as a hint.
 	From string `json:"from,omitempty"`
 	// Email is the address a visitor wants to sign in with, on
 	// "auth-check" only.

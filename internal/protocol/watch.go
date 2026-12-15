@@ -67,7 +67,10 @@ type WatchRequest struct {
 	Edition string `json:"edition,omitempty"` // list: "desktop" or "cli"
 	// Children is a manager's "active/paired" count of the nodes it
 	// manages (list; empty when it manages none). Counts only.
-	Children  string `json:"children,omitempty"`
+	Children string `json:"children,omitempty"`
+	// Value: "listed" ("on" or "off": list the node in the link.us
+	// directory) and "label" (the account's name for the node).
+	Value     string `json:"value,omitempty"`
 	Timestamp string `json:"ts"`
 	Signature string `json:"signature"`
 }
@@ -79,6 +82,8 @@ func (r WatchRequest) WatchArg() string {
 		return r.Email
 	case "code":
 		return ""
+	case "listed", "label":
+		return r.Value
 	}
 	return r.Version + "/" + r.Edition + "/" + r.Children
 }
@@ -89,4 +94,6 @@ type WatchEntry struct {
 	Added time.Time `json:"added"`
 	// Listed: this account lists the node in the link.us directory.
 	Listed bool `json:"listed,omitempty"`
+	// Label: the name the account gives the node.
+	Label string `json:"label,omitempty"`
 }

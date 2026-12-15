@@ -190,13 +190,6 @@ func parseConfig(name string, args []string, extra func(*flag.FlagSet)) (node.Co
 	} else {
 		dataDir := cfg.DataDir
 		if dataDir == "" {
-			// The default settings folder moved to ~/Link/Settings; bring
-			// an older node's settings (and identity) along, once.
-			if from, err := node.MigrateDataDir(); err != nil {
-				fmt.Fprintln(os.Stderr, "linknode: could not move the settings folder:", err)
-			} else if from != "" {
-				fmt.Fprintf(os.Stderr, "Moved Link Node's settings from %s to ~/Link/Settings.\n", from)
-			}
 			d, err := node.DefaultDataDir()
 			if err != nil {
 				return cfg, err
@@ -270,7 +263,6 @@ func cmdRun(args []string) error {
 	if alreadyRunning != nil && alreadyRunning(cfg) {
 		return nil
 	}
-	node.AdoptLinkFolders(&cfg)
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
 	if err := node.CheckPublicDir(cfg.PublicDir, cfg.DataDir); err != nil {

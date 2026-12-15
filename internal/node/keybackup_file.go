@@ -11,8 +11,7 @@ import (
 
 // On macOS and Linux the backup is a private file in the system's
 // per-user application folder (~/Library/Application Support/LinkNodeKeys
-// or ~/.config/LinkNodeKeys), outside ~/Link — and outside the pre-v1.4
-// settings folder (…/LinkNode), which a node may still use or migrate.
+// or ~/.config/LinkNodeKeys), outside ~/Link.
 // Not the macOS Keychain: an ad-hoc signed app gets a new signature with
 // every release, and the Keychain would ask for the login password after
 // each update.

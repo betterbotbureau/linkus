@@ -122,6 +122,23 @@ func (a *Accounts) Remove(ctx context.Context, email string) error {
 	return err
 }
 
+// SetListed lists this node in the link.us directory for its account,
+// or stops.
+func (a *Accounts) SetListed(ctx context.Context, on bool) error {
+	v := "off"
+	if on {
+		v = "on"
+	}
+	_, err := a.call(ctx, protocol.WatchRequest{Action: "listed", Value: v})
+	return err
+}
+
+// SetLabel sets the name this node's account gives it.
+func (a *Accounts) SetLabel(ctx context.Context, label string) error {
+	_, err := a.call(ctx, protocol.WatchRequest{Action: "label", Value: label})
+	return err
+}
+
 type watchReply struct {
 	Accounts []protocol.WatchEntry `json:"accounts"`
 	Code     string                `json:"code"`

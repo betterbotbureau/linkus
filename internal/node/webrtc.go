@@ -87,6 +87,20 @@ type WebRTC struct {
 	// visitorOf names the visitor signed in on a visit, or ""; nil: no
 	// sign-in.
 	visitorOf func(v *Visit) string
+	// otherSignal takes service messages the core doesn't handle; nil:
+	// none are taken.
+	otherSignal func(msg protocol.SignalMessage) bool
+}
+
+// SignalHandler takes service messages the core doesn't handle, reporting
+// whether it took one.
+type SignalHandler interface {
+	HandleSignal(msg protocol.SignalMessage) bool
+}
+
+// HandleSignal passes a service message on to the handler set for it.
+func (w *WebRTC) HandleSignal(msg protocol.SignalMessage) bool {
+	return w.otherSignal != nil && w.otherSignal(msg)
 }
 
 // AuthChecker answers the service's sign-in checks.
@@ -283,8 +297,8 @@ func (w *WebRTC) Close() error { return w.udp.Close() }
 // HandleVisitOffer validates one relayed offer and answers it on its own
 // goroutine. Everything arriving here is hostile input: type, visit ID form
 // and SDP length are checked before Pion sees any of it.
-// from is the visitor's address as the service saw it ("" from older
-// services), used only for the per-address cap.
+// from is the visitor's address as the service saw it, used only for the
+// per-address cap.
 func (w *WebRTC) HandleVisitOffer(ctx context.Context, visitID, sdp, from string, send SignalSender) {
 	if !protocol.ValidVisitID(visitID) || sdp == "" || len(sdp) > protocol.MaxSDPBytes {
 		w.log.Warn("dropping invalid visit offer")

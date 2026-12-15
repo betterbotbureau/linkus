@@ -56,9 +56,27 @@ type NodeCards struct {
 	// accepts says who may message the node: "anyone", "contacts" or
 	// "nobody" (nil: nobody).
 	accepts func() string
+	// icon names the node's picture in the card (nil: none); sendIcon
+	// gives Link.us the picture once it has taken a card naming it.
+	icon     func() *protocol.CardIcon
+	sendIcon func(ctx context.Context, server string, card protocol.NodeCard) error
 
 	mu   sync.Mutex
 	kick chan struct{}
+}
+
+// SetIcon lets the card name a picture: icon says which, send gives
+// Link.us the picture after the card. Changed sends the new card.
+func (n *NodeCards) SetIcon(icon func() *protocol.CardIcon, send func(ctx context.Context, server string, card protocol.NodeCard) error) {
+	n.icon, n.sendIcon = icon, send
+}
+
+// Changed sends the card to Link.us now (Run's loop).
+func (n *NodeCards) Changed() {
+	select {
+	case n.kick <- struct{}{}:
+	default:
+	}
 }
 
 // cardSettings is what the owner sets.
@@ -142,10 +160,7 @@ func (n *NodeCards) save(s cardSettings) error {
 	if err := os.Rename(tmp, filepath.Join(n.dataDir, nodeCardFile)); err != nil {
 		return err
 	}
-	select { // send the new card to Link.us now
-	case n.kick <- struct{}{}:
-	default:
-	}
+	n.Changed()
 	return nil
 }
 
@@ -189,7 +204,11 @@ func (n *NodeCards) Run(ctx context.Context, server string, log *slog.Logger) {
 			wait = 0
 			continue
 		}
-		if err := putCard(ctx, server, card); err != nil {
+		err := putCard(ctx, server, card)
+		if err == nil && card.Icon != nil && n.sendIcon != nil {
+			err = n.sendIcon(ctx, server, card)
+		}
+		if err != nil {
 			log.Info("card not sent to Link.us yet", "error", err)
 			wait = min(max(2*wait, 5*time.Minute), time.Hour)
 			continue
@@ -254,6 +273,9 @@ func (n *NodeCards) Card() protocol.NodeCard {
 			Description: who + " can send this node's owner, or their AI agent, a message with files.",
 			InputModes:  []string{"text/plain", "image/*", "application/pdf", "application/zip"},
 		})
+	}
+	if n.icon != nil {
+		c.Icon = n.icon()
 	}
 	c.Signature = base64.StdEncoding.EncodeToString(n.id.Sign(c.SigningBytes()))
 	return c
