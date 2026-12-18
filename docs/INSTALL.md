@@ -184,7 +184,7 @@ settings folder cannot move the settings folder.
 
 ## Building from source
 
-Requires Go 1.24.2 or newer. No cgo and nothing else to install, so
+Requires Go 1.26 or newer. No cgo and nothing else to install, so
 cross-compiling is one command:
 
 ```sh

@@ -35,7 +35,7 @@ not in this repository.
 
 ## Technology
 
-- Go 1.24 or newer (`os.Root`). WebRTC: Pion.
+- Go 1.26 or newer. WebRTC: Pion.
 - Port mapping: PCP, NAT-PMP, UPnP (`internal/portmap`), verified before
   use.
 - Identity: an Ed25519 key pair generated on the node; the private key
