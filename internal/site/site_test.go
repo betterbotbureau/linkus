@@ -186,3 +186,19 @@ func TestHandler(t *testing.T) {
 		t.Errorf("HEAD /page.html = %d with %d body bytes, want 200 and none", rec.Code, rec.Body.Len())
 	}
 }
+
+// Windows resolves short (8.3) names to long ones, so a short name could
+// reach a hidden file: "/ENV~1" for ".env", "/GIT~1/config" for
+// ".git/config". Every name that could be one is refused, on every system.
+func TestShortNames(t *testing.T) {
+	for _, p := range []string{"/ENV~1", "/env~1", "/GIT~1/config", "/AGENTS~1.MD", "/docs/PHOTO~2.JPG", "/a/b~9"} {
+		if _, ok := CleanPath(p); ok {
+			t.Errorf("%s accepted", p)
+		}
+	}
+	for _, p := range []string{"/~user/", "/notes~/a.html", "/a~b.html", "/2~/x"} {
+		if _, ok := CleanPath(p); !ok {
+			t.Errorf("%s refused", p)
+		}
+	}
+}

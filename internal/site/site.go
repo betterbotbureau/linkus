@@ -9,6 +9,10 @@
 // symlinks leaving the folder, directories without an index.html. Visitors
 // learn nothing about why.
 //
+// Names that look like Windows short (8.3) names, a "~" followed by a
+// digit ("ENV~1", "GIT~1"), are refused too: Windows resolves them to the
+// long name, so "/ENV~1" would otherwise reach ".env".
+//
 // Hidden is exactly what the owner cannot keep out of the folder:
 // dotfiles, because tools create .git or .env in a working
 // folder without the owner noticing, and AGENTS.md/CLAUDE.md, because the
@@ -166,12 +170,23 @@ func cleanPath(p string) (string, bool) {
 			// Covers ".", "..", dotfiles and dot-directories.
 			return "", false
 		}
-		if forbiddenName(seg) {
+		if forbiddenName(seg) || shortNameLike(seg) {
 			return "", false
 		}
 		kept = append(kept, seg)
 	}
 	return strings.Join(kept, "/"), true
+}
+
+// shortNameLike reports whether seg could be a Windows short (8.3) name,
+// which Windows resolves to a long name the rules above never saw.
+func shortNameLike(seg string) bool {
+	for i := 0; i+1 < len(seg); i++ {
+		if seg[i] == '~' && seg[i+1] >= '0' && seg[i+1] <= '9' {
+			return true
+		}
+	}
+	return false
 }
 
 func forbiddenName(seg string) bool {
