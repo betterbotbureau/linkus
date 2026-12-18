@@ -54,8 +54,8 @@ func Confirm(ctx context.Context, server string, id *identity.Identity) (string,
 
 // ConfirmLoop confirms once a day until ctx ends. A different ID in the
 // reply means the registration was reclaimed while the node was off and
-// re-created; that is logged, and the next start adopts the new ID.
-func ConfirmLoop(ctx context.Context, server string, id *identity.Identity, log *slog.Logger) {
+// re-created, or the ID moved to another device: changed gets the new ID.
+func ConfirmLoop(ctx context.Context, server string, id *identity.Identity, log *slog.Logger, changed func(string)) {
 	known := id.NodeID
 	for {
 		select {
@@ -69,7 +69,11 @@ func ConfirmLoop(ctx context.Context, server string, id *identity.Identity, log 
 			continue
 		}
 		if got != known {
-			log.Warn("the service now knows this node by a different ID; restart the node to use it", "old", known, "new", got)
+			log.Warn("the service now knows this node by a different ID", "old", known, "new", got)
+			if changed != nil {
+				changed(got)
+			}
+			return
 		}
 	}
 }
@@ -220,6 +224,10 @@ func PresenceLoop(ctx context.Context, server string, id *identity.Identity, vis
 			log.Warn("another copy of this node is already running on another computer; this one stays offline")
 			return ErrInUse
 		}
+		if isMoved(err) {
+			log.Warn("this node's ID was moved to another device from its owner's Link.us account")
+			return ErrMoved
+		}
 		if Suspended() {
 			delay = suspendedRetry
 			log.Warn("Link.us has suspended this node; if you think it is a mistake, ask for a review (linknode review)", "retry_in", delay)
@@ -248,7 +256,8 @@ func PresenceFailing() bool { return presenceFailing.Load() }
 // runPresence dials, authenticates and holds one presence connection. It
 // calls connected once authentication succeeds.
 func runPresence(ctx context.Context, server string, id *identity.Identity, visits VisitHandler, log *slog.Logger, connected func()) error {
-	wsURL, err := presenceURL(server, id.NodeID)
+	site := SiteOn()
+	wsURL, err := presenceURL(server, id.NodeID, site)
 	if err != nil {
 		return err
 	}
@@ -342,6 +351,9 @@ func runPresence(ctx context.Context, server string, id *identity.Identity, visi
 
 	ticker := time.NewTicker(protocol.PingInterval)
 	defer ticker.Stop()
+	// Publishing on and off: Link.us is told, the connection stays.
+	siteTick := time.NewTicker(publishPoll)
+	defer siteTick.Stop()
 	for {
 		select {
 		case err := <-readErr:
@@ -349,6 +361,18 @@ func runPresence(ctx context.Context, server string, id *identity.Identity, visi
 		case <-ctx.Done():
 			c.Close(websocket.StatusNormalClosure, "shutting down")
 			return ctx.Err()
+		case <-siteTick.C:
+			if now := SiteOn(); now != site {
+				typ := protocol.SignalSiteOff
+				if now {
+					typ = protocol.SignalSiteOn
+				}
+				if err := send(protocol.SignalMessage{V: protocol.SignalVersion, Type: typ}); err != nil {
+					return err
+				}
+				site = now
+				log.Info("told Link.us the site is now", "published", now)
+			}
 		case <-ticker.C:
 			pingCtx, cancel := context.WithTimeout(ctx, protocol.IdleTimeout-protocol.PingInterval)
 			err := c.Ping(pingCtx)
@@ -401,8 +425,9 @@ func answerChallenge(ctx context.Context, c *websocket.Conn, id *identity.Identi
 	return nil
 }
 
-// presenceURL converts the service base URL into the WebSocket connect URL.
-func presenceURL(server, nodeID string) (string, error) {
+// presenceURL converts the service base URL into the WebSocket connect
+// URL; site says whether the site is published.
+func presenceURL(server, nodeID string, site bool) (string, error) {
 	u, err := url.Parse(server)
 	if err != nil {
 		return "", fmt.Errorf("invalid server URL %q: %w", server, err)
@@ -416,7 +441,11 @@ func presenceURL(server, nodeID string) (string, error) {
 		return "", fmt.Errorf("invalid server URL scheme %q", u.Scheme)
 	}
 	u.Path = strings.TrimSuffix(u.Path, "/") + "/v1/node/connect"
-	u.RawQuery = url.Values{"id": {nodeID}}.Encode()
+	q := url.Values{"id": {nodeID}}
+	if !site {
+		q.Set("site", "off")
+	}
+	u.RawQuery = q.Encode()
 	return u.String(), nil
 }
 

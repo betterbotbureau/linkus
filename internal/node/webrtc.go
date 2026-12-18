@@ -81,6 +81,9 @@ type WebRTC struct {
 
 	reqlog   *RequestLog               // optional persistent visit log
 	handlers map[string]ChannelHandler // channels beyond the site fetch, by label
+	// siteLabels are the handled channels that belong to the site, so
+	// they close, like the site fetch, while it is unpublished.
+	siteLabels map[string]bool
 	// authCheck answers the service's sign-in checks; nil: no visitor
 	// may sign in.
 	authCheck func(email string) bool
@@ -172,6 +175,16 @@ func (w *WebRTC) HandleChannel(label string, h ChannelHandler) {
 		w.handlers = map[string]ChannelHandler{}
 	}
 	w.handlers[label] = h
+}
+
+// HandleSiteChannel is HandleChannel for a channel that is part of the
+// site: refused while the site is unpublished (SiteOn).
+func (w *WebRTC) HandleSiteChannel(label string, h ChannelHandler) {
+	w.HandleChannel(label, h)
+	if w.siteLabels == nil {
+		w.siteLabels = map[string]bool{}
+	}
+	w.siteLabels[label] = true
 }
 
 // otherFeature reports a channel of a Link feature this node does not
@@ -383,7 +396,14 @@ func (w *WebRTC) serveVisit(ctx context.Context, visitID, sdp string, send Signa
 			dc.Close()
 			return
 		}
-		if h, ok := w.handlers[dc.Label()]; ok {
+		h, handled := w.handlers[dc.Label()]
+		if (!handled || w.siteLabels[dc.Label()]) && !SiteOn() {
+			// The site is unpublished; the node's other channels
+			// (messages, calls) still answer.
+			dc.Close()
+			return
+		}
+		if handled {
 			h(visit, dc)
 			return
 		}

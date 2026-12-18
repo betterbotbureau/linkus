@@ -74,6 +74,12 @@ const (
 //	service → node  "auth-check" (visit = attempt ID, email): may this
 //	                address sign in? Asked before a code is mailed.
 //	node → service  "auth-allow" or "auth-deny" (visit = attempt ID)
+//
+// Presence socket, the site:
+//
+//	node → service  "site-on" or "site-off" whenever publishing changes
+//	                (the connect URL's site=off sets it from the start;
+//	                without either, the site counts as published)
 const (
 	SignalOffer       = "offer"
 	SignalAnswer      = "answer"
@@ -87,6 +93,11 @@ const (
 	SignalAuthCheck   = "auth-check"
 	SignalAuthAllow   = "auth-allow"
 	SignalAuthDeny    = "auth-deny"
+	// SignalSiteOn and SignalSiteOff: the node tells the service, on its
+	// presence socket, whether its site is published. A node stays
+	// connected either way; unpublished, visitors get its offline page.
+	SignalSiteOn  = "site-on"
+	SignalSiteOff = "site-off"
 	// SignalSuspended tells a visitor the name is frozen for abuse
 	//; the node cannot serve while it stands.
 	SignalSuspended = "suspended"

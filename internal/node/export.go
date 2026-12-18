@@ -82,7 +82,8 @@ func exportTree(tw *tar.Writer, dir, prefix string) error {
 			return err
 		}
 		defer f.Close()
-		_, err = io.Copy(tw, f)
+		// A log may grow meanwhile: take what the header says.
+		_, err = io.Copy(tw, io.LimitReader(f, info.Size()))
 		return err
 	})
 }

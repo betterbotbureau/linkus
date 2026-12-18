@@ -50,6 +50,11 @@ const (
 // offline until it is started again (after the other copy has quit).
 const CloseInUse = 4001
 
+// CloseMoved is the close code the service sends when the node's ID was
+// given to another of its owner's devices (from the owner's Link.us
+// account): the node registers again to learn the ID its key holds now.
+const CloseMoved = 4002
+
 // RegisterRequest is the body of POST /v1/nodes. The signature proves
 // possession of the private key matching PublicKey.
 type RegisterRequest struct {
@@ -89,6 +94,10 @@ type NodeStatus struct {
 	Address string `json:"address,omitempty"`
 	// Suspended means the name is frozen for abuse.
 	Suspended bool `json:"suspended,omitempty"`
+	// Reachable means the node is connected to the service, so other
+	// nodes can reach it, also while its site is unpublished. Online
+	// means its site is up for visitors as well.
+	Reachable bool `json:"reachable,omitempty"`
 }
 
 // Presence WebSocket messages. The server opens with a challenge, the node

@@ -11,9 +11,12 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/betterbotbureau/linkus/internal/identity"
 	"github.com/betterbotbureau/linkus/internal/protocol"
@@ -96,11 +99,33 @@ func updateEdition() string {
 	return "cli"
 }
 
+// DeviceName is what this node runs on, for its owner's account page: on
+// a phone what the app says (LINKNODE_DEVICE), else the system and the
+// computer's name.
+func DeviceName() string {
+	d := strings.TrimSpace(os.Getenv("LINKNODE_DEVICE"))
+	if d == "" {
+		sys := map[string]string{"windows": "Windows", "darwin": "Mac", "linux": "Linux"}[runtime.GOOS]
+		if sys == "" {
+			sys = runtime.GOOS
+		}
+		d = sys
+		if h, err := os.Hostname(); err == nil && h != "" {
+			d += ", " + strings.TrimSuffix(h, ".local")
+		}
+	}
+	for len(d) > protocol.MaxDeviceLength {
+		_, size := utf8.DecodeLastRuneInString(d)
+		d = d[:len(d)-size]
+	}
+	return d
+}
+
 // Refresh asks the service which accounts watch this node; it is also
 // this node's check-in: its version, and a manager's child counts, shown
 // to those accounts, and that it is running even when not published.
 func (a *Accounts) Refresh(ctx context.Context) error {
-	req := protocol.WatchRequest{Action: "list", Version: a.version, Edition: updateEdition()}
+	req := protocol.WatchRequest{Action: "list", Version: a.version, Edition: updateEdition(), Device: DeviceName()}
 	a.mu.Lock()
 	f := a.children
 	a.mu.Unlock()

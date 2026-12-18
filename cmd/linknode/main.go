@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -300,6 +301,7 @@ func cmdRun(args []string) error {
 	if err := node.EnsurePublishDefault(cfg.DataDir, created || restored); err != nil {
 		log.Warn("could not record the publish state", "error", err)
 	}
+	node.FollowPublished(cfg.DataDir)
 	// Written with the last address the service gave (no network on
 	// startup); refreshed with the service's answer in the background.
 	localAddr := ""
@@ -375,10 +377,31 @@ func cmdRun(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// The node's ID changed while it ran (moved from its owner's Link.us
+	// account, or reclaimed): it takes the ID its key holds now, and the
+	// run ends to start again with it.
+	var moved atomic.Bool
+	idMoved := func(got string) {
+		if got == "" {
+			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			g, err := node.Confirm(cctx, cfg.Server, id)
+			cancel()
+			if err != nil {
+				log.Warn("could not ask the service for this node's new ID; it is taken at the next start", "error", err)
+			}
+			got = g
+		}
+		node.AdoptID(cfg.DataDir, id, got, log)
+		if moved.CompareAndSwap(false, true) {
+			stop()
+		}
+	}
+
 	// Registration runs first; then the offline-page mirror (independent of
-	// publishing — the page is what shows while unpublished) and the publish
-	// supervisor, which holds presence and port mapping open exactly while
-	// published. The preview works regardless of any of this.
+	// publishing — the page is what shows while unpublished) and the online
+	// supervisor, which holds presence and port mapping open whether or not
+	// the site is published (unpublished, the site isn't served). The
+	// preview works regardless of any of this.
 	go func() {
 		if id.NodeID == "" {
 			nodeID, err := node.RegisterLoop(ctx, cfg.Server, id, log)
@@ -398,15 +421,11 @@ func cmdRun(args []string) error {
 			switch {
 			case err != nil:
 				log.Warn("could not confirm the node's ID with the service", "error", err)
-			case got != id.NodeID:
-				log.Warn("this node's unused ID was reclaimed; using its new ID", "old", id.NodeID, "new", got)
-				if err := id.SetNodeID(got); err != nil {
-					log.Error("store node ID", "error", err)
-				}
+			case node.AdoptID(cfg.DataDir, id, got, log):
 				fmt.Printf("Node ID:        %s (new)\n", got)
 			}
 		}
-		go node.ConfirmLoop(ctx, cfg.Server, id, log)
+		go node.ConfirmLoop(ctx, cfg.Server, id, log, idMoved)
 		go updates.Run(ctx, cfg.Server, log, func(u node.UpdateInfo) {
 			fmt.Printf("Update:         %s is available (this is %s): %s\n", u.Latest, u.Current, u.URL)
 			log.Info("update available", "latest", u.Latest, "current", u.Current, "url", u.URL)
@@ -424,7 +443,7 @@ func cmdRun(args []string) error {
 		if desk != nil {
 			go desk.background(ctx)
 		}
-		node.PublishSupervisor(ctx, cfg.DataDir, func(sub context.Context) {
+		node.OnlineSupervisor(ctx, cfg.DataDir, func(sub context.Context) {
 			var wg sync.WaitGroup
 			if rtc != nil && cfg.PortMap {
 				wg.Add(1)
@@ -433,12 +452,15 @@ func cmdRun(args []string) error {
 					node.RunPortMapping(sub, rtc, cfg.STUN, log)
 				}()
 			}
-			if errors.Is(node.PresenceLoop(sub, cfg.Server, id, visits, log), node.ErrInUse) {
+			switch err := node.PresenceLoop(sub, cfg.Server, id, visits, log); {
+			case errors.Is(err, node.ErrInUse):
 				// Another copy of this node is running; the supervisor
 				// sees the mark and keeps this one offline.
 				if err := node.MarkDisplaced(cfg.DataDir); err != nil {
 					log.Error("could not record that another copy is running", "error", err)
 				}
+			case errors.Is(err, node.ErrMoved):
+				go idMoved("")
 			}
 			wg.Wait()
 		}, log)
@@ -452,8 +474,18 @@ func cmdRun(args []string) error {
 	for _, f := range atShutdown {
 		f()
 	}
+	if moved.Load() {
+		if restartAfterMove != nil && restartAfterMove() {
+			return nil
+		}
+		return errors.New("this node's ID changed; start it again to use the new one")
+	}
 	return nil
 }
+
+// restartAfterMove arranges for the program to start again once the run
+// has ended (the node's ID changed), reporting whether it can.
+var restartAfterMove func() bool
 
 // atShutdown runs, in order, when a running node stops: features that
 // must stop something of theirs before the process exits add to it.

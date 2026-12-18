@@ -92,8 +92,9 @@ address.
 - `linknode public` lists exactly what visitors can fetch; `linknode log`
   shows recent visits.
 - In the desktop app, the owner can add a chat button (visitors message
-  them) and share private folders with chosen email addresses; the
-  `AGENTS.md` in the folder explains both.
+  them) and share private folders: with their contacts' Link Nodes, which
+  open them in their own app, or with email addresses, for people who
+  sign in to the site. The `AGENTS.md` in the folder explains both.
 - To take the site offline again: `linknode publish off`.
 
 More: https://link.us · https://link.us/llms.txt ·

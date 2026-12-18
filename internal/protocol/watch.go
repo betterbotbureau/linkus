@@ -68,6 +68,9 @@ type WatchRequest struct {
 	// Children is a manager's "active/paired" count of the nodes it
 	// manages (list; empty when it manages none). Counts only.
 	Children string `json:"children,omitempty"`
+	// Device is what the node runs on, for its accounts' pages (list):
+	// the system and the computer's or phone's name.
+	Device string `json:"device,omitempty"`
 	// Value: "listed" ("on" or "off": list the node in the link.us
 	// directory) and "label" (the account's name for the node).
 	Value     string `json:"value,omitempty"`
@@ -85,8 +88,15 @@ func (r WatchRequest) WatchArg() string {
 	case "listed", "label":
 		return r.Value
 	}
-	return r.Version + "/" + r.Edition + "/" + r.Children
+	arg := r.Version + "/" + r.Edition + "/" + r.Children
+	if r.Device != "" {
+		arg += "/" + r.Device
+	}
+	return arg
 }
+
+// MaxDeviceLength bounds WatchRequest.Device, in bytes.
+const MaxDeviceLength = 120
 
 // WatchEntry is one account watching a node.
 type WatchEntry struct {

@@ -30,8 +30,10 @@ replaced, so a node's own reconnect always succeeds.
 
 ## Presence and signaling
 
-While published, the node holds a WebSocket to the service and proves its
-identity by signing a challenge. Visitors' browsers reach the service over
+While running, the node holds a WebSocket to the service and proves its
+identity by signing a challenge. It tells the service whether its site is
+published; while it is not, the service shows visitors the offline page
+and the node serves no site. Visitors' browsers reach the service over
 a second WebSocket; the service passes the few kilobytes of WebRTC
 connection setup (offer, answer) between the two, and that is all it
 carries.
@@ -79,7 +81,7 @@ and types. Data channels the node has no use for are closed.
 ## Port mapping
 
 To make visits succeed from more networks, the node asks the router for a
-UDP port mapping while published (PCP first, then NAT-PMP, with UPnP in
+UDP port mapping while running (PCP first, then NAT-PMP, with UPnP in
 parallel) and **verifies it before using it**: the router's reported
 external address must match what STUN sees, and the service sends a few
 probe packets so the node can see that unsolicited inbound traffic really

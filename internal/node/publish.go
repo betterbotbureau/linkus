@@ -6,13 +6,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 // The publish switch: a file in the data directory,
 // so the CLI, the owner and an agent can all flip it, and a running node
-// notices without IPC. Unpublished means invisible to the world — no
-// presence, no answering — while the local preview keeps working.
+// notices without IPC. Unpublished, the site is not served: Link.us
+// shows visitors the offline page, and the node refuses the site's
+// channels. The node stays connected to Link.us either way, and the
+// local preview keeps working.
 
 const (
 	publishFile  = "published"
@@ -54,18 +57,39 @@ func EnsurePublishDefault(dataDir string, newIdentity bool) error {
 	return SavePublished(dataDir, !newIdentity)
 }
 
-// PublishSupervisor watches the publish state and keeps start running (with
-// a cancellable context) exactly while published — and not refused
-// because another copy of the node is running (see displaced.go). start must
-// return when its context ends. The supervisor returns when ctx ends.
-func PublishSupervisor(ctx context.Context, dataDir string, start func(context.Context), log *slog.Logger) {
+// sitePublished, once FollowPublished set it, says whether the site is
+// published; until then it counts as published.
+var sitePublished atomic.Pointer[func() bool]
+
+// FollowPublished makes the publish state in dataDir decide whether the
+// site is served: the node stays connected either way (messages, calls),
+// but unpublished it serves no site and Link.us shows visitors its
+// offline page.
+func FollowPublished(dataDir string) {
+	f := func() bool { return LoadPublished(dataDir) }
+	sitePublished.Store(&f)
+}
+
+// SiteOn reports whether the site is published (see FollowPublished).
+func SiteOn() bool {
+	if f := sitePublished.Load(); f != nil {
+		return (*f)()
+	}
+	return true
+}
+
+// OnlineSupervisor keeps start running (with a cancellable context) for
+// as long as this copy of the node is not refused because another copy is
+// running (see displaced.go): online whether or not the site is
+// published. start must return when its context ends. The supervisor
+// returns when ctx ends.
+func OnlineSupervisor(ctx context.Context, dataDir string, start func(context.Context), log *slog.Logger) {
 	var stop func() // cancels the running start and waits for it
 	for {
 		displaced, _ := Displaced(dataDir)
-		published := LoadPublished(dataDir) && !displaced
 		switch {
-		case published && stop == nil:
-			log.Info("published: going online")
+		case !displaced && stop == nil:
+			log.Info("going online")
 			subCtx, cancel := context.WithCancel(ctx)
 			done := make(chan struct{})
 			go func() {
@@ -76,12 +100,8 @@ func PublishSupervisor(ctx context.Context, dataDir string, start func(context.C
 				cancel()
 				<-done
 			}
-		case !published && stop != nil:
-			if displaced {
-				log.Warn("another copy of this node is running on another computer; staying offline here (to run it here: quit the other copy, then restart Link Node here)")
-			} else {
-				log.Info("unpublished: going offline (local preview keeps working)")
-			}
+		case displaced && stop != nil:
+			log.Warn("another copy of this node is running on another computer; staying offline here (to run it here: quit the other copy, then restart Link Node here)")
 			stop()
 			stop = nil
 		}
